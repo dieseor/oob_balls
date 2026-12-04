@@ -4731,9 +4731,9 @@ def create_spd_log_cholesky_ball():
     alpha = 0.1
     xy_factor = 50
     scale_factor = 1/2
-    limits_unif = 5
+    limits_unif = 3.75
     d = 15
-    c_dq = np.exp((1 / q) * sum(digamma((d - np.arange(1, q + 1) + 1) / 2)))
+    c_dq = 2 * np.exp((1 / q) * sum(digamma((d - np.arange(1, q + 1) + 1) / 2)))
 
     # Generate a random SPD matrix M_0
     M_0 = np.array([[1.12549561, -0.13181672],
