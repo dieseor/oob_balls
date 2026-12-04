@@ -1,42 +1,34 @@
 # Out-of-bag prediction balls for random forests in metric spaces
 
-This repository contains the code to reproduce all figures and tables from the paper "Out-of-bag prediction balls for random forests in metric spaces", as well as additional simulation results.
-
 ## Overview
 
-The code builds on [pyfrechet](https://github.com/matthieubulte/pyfrechet) (with commit ID: 3e02448261f47f95649693b968a47c9a95be3e6e), which contains the implementation of random forests in metric spaces. Several additions are made to implement OOB predictions, new metric spaces, and other features required in the paper.
+This repository contains the code and the saved results to reproduce the figures and tables of the article *Out-of-bag prediction balls for random forests in metric spaces* and its Supplementary Material (SM).
 
-## Repository Structure
+Given a sample $\mathcal{L}_n=\lbrace(X_i,Y_i)\rbrace_{i=1}^n$ with responses in a metric space $(\mathcal{Y}, d_\mathcal{Y})$, the out-of-bag (OOB) prediction ball for predictors $x$ with significance level $\alpha$ is
 
-For each metric space (`simulations_metricspace/`), there is a common structure:
+$$\mathrm{PB}^{\mathrm{oob}}_{1-\alpha}(x,\mathcal{L}_n)=\lbrace y\in\mathcal{Y}: d_\mathcal{Y}(\widehat{m}(x),y)\leq \widehat{R}_{[1-\alpha,n]}\rbrace,$$
 
-- Files to generate the data, under the names: `metricspace_gen_data.py` (to generate the data to train the random forests), `metricspace_gen_type_i.py` (generate data to test Type I coverage) and `metricspace_gen_type_iii.py` (generate data to test Type III coverage). 
-- The file `metricspace_results.py` generates all the results for the metric space (Type II and IV data are generated inside this file for convenience).
-- Folders: "data" and "results".
+where $\widehat{m}$ is a random forest (RF) and $\widehat{R}_{[1-\alpha,n]}$ is the $(1-\alpha)$-quantile of the OOB errors $\widehat{R}^{\mathrm{oob}}_i=d_\mathcal{Y}(Y_i,\widehat{Y}_{(i)})$, $i=1,\ldots,n$.
 
-In the Euclidean space, there are additional files to generate the results to compare the radii and volumes of OOB prediction balls and split-conformal balls for different dimensionalities of the response. On the hyperboloid, the data is generated using R, since the library `rotasym` is used to sample from the von Mises-Fisher distribution. For this reason, the data for Types II and IV is also generated in R using a separate script.
+The code builds on [pyfrechet](https://github.com/matthieubulte/pyfrechet) (commit `3e02448261f47f95649693b968a47c9a95be3e6e`), the implementation of RFs in metric spaces by [Bulté and Sørensen (2024)](https://doi.org/10.1016/j.csda.2024.107995). The copy in `pyfrechet/` adds OOB predictions, new metric spaces, and other features required in the paper.
 
-Run `main_results.ipynb` from the repository root to generate the figures and tables from the saved results. The coverage and radius files (`coverage.npz`) sit in each simulation folder. The Euclidean notebook uses the saved OOB results and the corrected split-conformal results for the scalar comparison, and both corrected campaigns for the radius and volume comparison. The sunspot outputs are in `sunspots/results/` and the FRF results are in `simulations_sphere/frf_results.csv`. The figures are saved in `results_plots/`.
+## Installation
 
-The notebook reads these files directly. Running the simulation scripts is only necessary to generate new results. The compressed files keep results by replicate and preserve the order used in the paper's coverage tables. For SPD Types I and III, `simulations_SPD/coverage_i_iii.csv` stores the coverage estimates and bootstrap standard deviations.
+The code was run with Python 3.9.9. The modified `pyfrechet` is not installed as a package, so scripts and notebooks are run from the repository root.
 
-Below is a simple scheme of the distribution of the library:
-
-```
-├── main_results.ipynb          # Main notebook reproducing all paper results.
-├── support_functions.py        # Support functions for main_results.ipynb.
-├── pyfrechet/                  # Modification and extension of pyfrechet to implement random forests in metric spaces.
-├── simulations_*/              # Data generators, simulation scripts and saved results.
-└── requirements.txt            # Python (3.9.9) dependencies.
+```sh
+git clone https://github.com/dieseor/oob_balls.git
+cd oob_balls
+conda create -n pballs python=3.9.9
+conda activate pballs
+pip install numpy==1.26.4 scipy==1.13.1 scikit-learn==1.3.1 geomstats==2.8.0 \
+  geopy==2.4.1 kmedoids==0.5.3.1 joblib==1.4.0 tqdm==4.67.1 pandas==2.2.2 \
+  matplotlib==3.9.4 seaborn==0.13.2 statsmodels==0.14.4 notebook
 ```
 
-## Dependencies
+`requirements.txt` lists the complete environment used for the paper.
 
-The example below was tested with Python 3.9.9. The `requirements.txt` file contains a complete list of the packages and their versions in the environment used for this project.
-
-## Minimal example with spherical responses
-
-Run the following example from the repository root to use the bundled `pyfrechet` code.
+## Example
 
 ```python
 import numpy as np
@@ -44,35 +36,66 @@ from pyfrechet.metric_spaces import MetricData, Sphere
 from pyfrechet.regression.bagged_regressor import BaggedRegressor
 from pyfrechet.regression.trees import Tree
 
-# Scalar covariates and noisy unit-vector responses on the sphere S^2.
+# Simulate data: scalar covariate X and noisy responses Y on the sphere S^2
 rng = np.random.default_rng(0)
 X = rng.uniform(-0.5, 0.5, size=(50, 1))
-Y = np.column_stack((np.cos(X[:, 0]), np.sin(X[:, 0]), np.zeros(len(X))))
+Y = np.column_stack((np.cos(X[:, 0]), np.sin(X[:, 0]), np.zeros(50)))
 Y += 0.05 * rng.normal(size=Y.shape)
 Y /= np.linalg.norm(Y, axis=1, keepdims=True)
-M = Sphere(2)
-y = MetricData(M, Y)
 
+# Train the random forest
 forest = BaggedRegressor(
     estimator=Tree(split_type="2means", impurity_method="cart", min_split_size=5),
-    n_estimators=50, bootstrap_fraction=1, bootstrap_replace=True, n_jobs=1, seed=5,
-)
-forest.fit(X, y)
-errors = forest.oob_errors()  # One great-circle distance per training observation.
-alpha = 0.1  # Chosen significance level.
-radius = np.quantile(errors, 1 - alpha, method="inverted_cdf")
+    n_estimators=200, bootstrap_fraction=1, bootstrap_replace=True, seed=5)
+forest.fit(X, MetricData(Sphere(2), Y))
 
-x_new = np.array([[0.0]])
-center = forest.predict(x_new)  # A length-3 array for a single covariate value.
-z = np.array([1.0, 0.0, 0.0])  # A candidate response on S^2.
-inside = M.d(center, z) <= radius
-print("center", center, "radius", radius, "candidate inside", inside)
+# OOB prediction ball at x = 0 with level 1 - alpha = 0.9
+radius = np.quantile(forest.oob_errors(), 0.9, method="inverted_cdf")
+center = forest.predict(np.array([[0.0]]))
+print("center:", center.round(3))
+print("radius:", radius.round(3))
 ```
 
-The prediction ball consists of all points on the sphere within geodesic distance `radius` of `center`.
-
-## How to reproduce the result files
-Many of the experiments were conducted in a cluster. The simulation scripts use numbered blocks, with data and output paths relative to the repository root. Run the corresponding data generators before launching a block if its input files are missing. For example:
 ```
+center: [ 1.     0.018 -0.007]
+radius: 0.121
+```
+
+<p align="center">
+  <img src="README/sphere_example.png" width="420" alt="OOB ball on the sphere">
+</p>
+
+OOB ball (purple) centered at the RF prediction (black dot). The orange points are the training responses and the black curve is the regression function $x\mapsto(\cos x,\sin x,0)$. The figure is generated by [`README/sphere_example.py`](README/sphere_example.py).
+
+## Data application: sunspot dynamics
+
+Section 7 of the paper predicts the death locations of sunspot groups from their birth locations, with data from the R package [`rotasym`](https://CRAN.R-project.org/package=rotasym). OOB balls with the geodesic distance on $\mathbb{S}^2$ (green) are isotropic. Mapping the data onto the spheroid $S^2_{0.5,1}$ induces an anisotropic distance on $\mathbb{S}^2$, whose OOB balls (blue) capture the predominantly longitudinal motion of sunspots.
+
+<p align="center">
+  <img src="README/sunspot_trajectories.png" width="380" alt="Sunspot trajectories">
+  <img src="README/sunspots_spheroid_balls.png" width="380" alt="OOB balls for sunspot death locations">
+</p>
+
+Left: displacements of sunspot groups from birth to death in the test sets of cycles 21–23, with positive (green) and negative (red) longitudinal increments. Right: $90\%$ OOB balls for selected test points of cycle 23; red crosses and yellow dots denote predicted and true death locations. Only the frontal hemisphere is shown (Figure 6 in the paper).
+
+## Reproducibility
+
+Run `main_results.ipynb` from the repository root. The notebook reads the saved results below and generates the figures and tables of the paper and the SM, saving the figures in `results_plots/`. The Monte Carlo experiment for the Fréchet means of SPD matrices in the SM is computed inside the notebook and takes more than one hour.
+
+| Paper | Folder | Saved results |
+|---|---|---|
+| Section 5.1 (Euclidean space) | `simulations_euc/` | `coverage.npz`, `volume_oob.npz`, `volume_sc.npz` |
+| Section 5.2 (sphere) | `simulations_sphere/` | `coverage.npz`, `frf_results.csv` |
+| Section 5.3 (hyperboloid) | `simulations_H2/` | `coverage.npz` |
+| Section 5.4 (SPD matrices) | `simulations_SPD/` | `coverage.npz`, `coverage_i_iii.csv` |
+| Section 7 (sunspots) | `sunspots/` | `results/` |
+
+Running the simulations is only necessary to generate new results. In each `simulations_*/` folder, `*_gen_*` generate the training and test data (in R with `rotasym` on the hyperboloid) and `*_results.py` fits the RFs and computes the radii and coverages. The simulations were run on a cluster: the $1000$ data sets of each scenario are split into 40 blocks of 25, and each call runs one block, for example:
+
+```sh
 python simulations_sphere/sphere_results.py 1
 ```
+
+## Reference
+
+Serrano, D. and García-Portugués, E. (2025). Out-of-bag prediction balls for random forests in metric spaces. *arXiv:2510.04299*. [arxiv.org/abs/2510.04299](https://arxiv.org/abs/2510.04299).
