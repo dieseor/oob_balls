@@ -109,7 +109,7 @@ plt.show()
 
 ## Data application: sunspot dynamics
 
-Section 7 of the paper predicts the death locations of sunspot groups from their birth locations, with data from the R package [`rotasym`](https://CRAN.R-project.org/package=rotasym). OOB balls with the geodesic distance on $`\mathbb{S}^2`$ (green) are isotropic. Mapping the data onto the spheroid $`S^2_{0.5,1}`$ induces an anisotropic distance on $`\mathbb{S}^2`$, whose OOB balls (blue) capture the predominantly longitudinal motion of sunspots.
+Section 7 of Serrano and García-Portugués (2026) predicts the death locations of sunspot groups from their birth locations, with data from the R package [`rotasym`](https://CRAN.R-project.org/package=rotasym). OOB balls with the geodesic distance on $`\mathbb{S}^2`$ (green) are isotropic. Mapping the data onto the spheroid $`S^2_{0.5,1}`$ induces an anisotropic distance on $`\mathbb{S}^2`$, whose OOB balls (blue) capture the predominantly longitudinal motion of sunspots.
 
 <p align="center">
   <img src="README/sunspot_trajectories.png" width="380" alt="Sunspot trajectories">
@@ -130,4 +130,4 @@ python simulations_sphere/sphere_results.py 1
 
 ## Reference
 
-Serrano, D. and García-Portugués, E. (2025). Out-of-bag prediction balls for random forests in metric spaces. *arXiv:2510.04299*. [arxiv.org/abs/2510.04299](https://arxiv.org/abs/2510.04299).
+Serrano, D. and García-Portugués, E. (2026). Out-of-bag prediction balls for random forests in metric spaces. *arXiv:2510.04299*. [arxiv.org/abs/2510.04299](https://arxiv.org/abs/2510.04299).
