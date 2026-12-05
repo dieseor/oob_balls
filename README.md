@@ -2,7 +2,7 @@
 
 ## Overview
 
-This repository contains the code and the saved results to reproduce the figures and tables of the article *Out-of-bag prediction balls for random forests in metric spaces* and its Supplementary Material (SM).
+This repository contains the code and the saved results to reproduce the figures and tables of the article *Out-of-bag prediction balls for random forests in metric spaces* (Serrano and García-Portugués, 2026) and its Supplementary Material (SM).
 
 Given a sample $`\mathcal{L}_n=\lbrace(X_i,Y_i)\rbrace_{i=1}^n`$ with responses in a metric space $`(\mathcal{Y}, d_\mathcal{Y})`$, the out-of-bag (OOB) prediction ball for predictors $`x`$ with significance level $`\alpha`$ is
 
@@ -28,7 +28,9 @@ pip install numpy==1.26.4 scipy==1.13.1 scikit-learn==1.3.1 geomstats==2.8.0 \
 
 `requirements.txt` lists the complete environment used for the paper.
 
-## Example on the sphere
+## Usage
+
+### Example on the sphere
 
 ```python
 import numpy as np
@@ -61,7 +63,7 @@ center: [ 1.     0.018 -0.007]
 radius: 0.121
 ```
 
-## Example with SPD matrices
+### Example with SPD matrices
 
 ```python
 import numpy as np
@@ -128,6 +130,8 @@ The simulation scripts are in the `simulations_*/` folders. They were run on a c
 python simulations_sphere/sphere_results.py 1
 ```
 
-## Reference
+## References
 
-Serrano, D. and García-Portugués, E. (2026). Out-of-bag prediction balls for random forests in metric spaces. *arXiv:2510.04299*. [arxiv.org/abs/2510.04299](https://arxiv.org/abs/2510.04299).
+Bulté, M. and Sørensen, H. (2024). Medoid splits for efficient random forests in metric spaces. *Computational Statistics & Data Analysis*, 198:107995. [doi:10.1016/j.csda.2024.107995](https://doi.org/10.1016/j.csda.2024.107995).
+
+Serrano, D. and García-Portugués, E. (2026). Out-of-bag prediction balls for random forests in metric spaces. *arXiv:2510.04299*. [doi:10.48550/arXiv.2510.04299](https://doi.org/10.48550/arXiv.2510.04299).
