@@ -15,15 +15,20 @@ import contextlib
 from sklearn.metrics import mean_squared_error as mse
 
 np.random.seed(1000)
+
+# Set to True for the heteroscedastic model of the SM (saved in folders ending in _hetero)
+heteroscedastic = False
+suffix = '_hetero' if heteroscedastic else ''
+
 sign_level = np.array([0.01, 0.05, 0.1])
 betas = np.array([1, -1, 1])  # Define the true beta values
 
-data_dir = os.path.join(os.getcwd(), 'simulations_euc', 'data')
-results_dir = os.path.join(os.getcwd(), 'simulations_euc', 'results')
+data_dir = os.path.join(os.getcwd(), 'simulations_euc', 'data' + suffix)
+results_dir = os.path.join(os.getcwd(), 'simulations_euc', 'results' + suffix)
 os.makedirs(results_dir, exist_ok=True)
 
 # By-blocks execution
-n_samples=len(os.listdir(os.path.join(os.getcwd(), 'simulations_euc/' 'data')))
+n_samples=len(os.listdir(data_dir))
 current_block = int(sys.argv[1])
 
 # Define parameter grid for tuning
@@ -52,6 +57,10 @@ def tqdm_joblib(tqdm_object):
 def simulate_data(sigma, X_design, betas):
     Ys = []
     sample_size = X_design.shape[0]
+
+    if heteroscedastic:
+        # Standard deviation sigma/sqrt(2.5) if x_1 <= 0 and 2*sigma/sqrt(2.5) if x_1 > 0
+        sigma = np.where(X_design[:, 0] <= 0, sigma/np.sqrt(2.5), 2*sigma/np.sqrt(2.5))
 
     # Generate the error term epsilon, which follows a normal distribution
     epsilon = np.random.normal(0, sigma, size = sample_size).reshape(sample_size, 1)
@@ -120,7 +129,7 @@ def task(file):
     # TYPE I COVERAGE RESULTS
     MC = 1000
     type_i_filename = f'euc_type_i_N{N}_sigma{np.round(true_sigma, 1)}.pkl'
-    with open(os.path.join(os.getcwd(), 'simulations_euc', 'type_i_data', type_i_filename), 'rb') as f:
+    with open(os.path.join(os.getcwd(), 'simulations_euc', 'type_i_data' + suffix, type_i_filename), 'rb') as f:
         type_i_sample = pickle.load(f)
 
     # Use the pre-generated data
@@ -133,6 +142,8 @@ def task(file):
     #pb_new_pred = np.tile(pb_new_pred, (MC, 1))  # Repeat the prediction for MC samples
     pb_i_cov = np.repeat(np.abs(pb_new_pred - new_ys.squeeze())[:, np.newaxis], 3, axis=1) <= np.tile(oob_quantile, (MC, 1))
     conf_i_cov = np.repeat(np.abs(conf_new_pred - new_ys.squeeze())[:, np.newaxis], 3, axis=1) <= np.tile(quantile, (MC, 1))
+    # Test predictors in the region A = {x_1 <= 0} of the heteroscedastic model of the SM
+    i_region = Xs[:, 0] <= 0
 
 ############################################################################################################            
     # TYPE II COVERAGE RESULTS
@@ -145,11 +156,14 @@ def task(file):
 
     pb_ii_cov = np.sum(np.abs(pb_new_pred.reshape(-1,1) - new_y).reshape(-1,1) <= np.tile(oob_quantile, (MC, 1)), axis = 0) / MC
     conf_ii_cov = np.sum(np.abs(conf_new_pred.reshape(-1,1) - new_y).reshape(-1,1) <= np.tile(quantile, (MC, 1)), axis = 0) / MC
+    # Type II coverage of OOB balls in the regions A = {x_1 <= 0} and B = {x_1 > 0}
+    pb_ii_covered = np.abs(pb_new_pred.reshape(-1,1) - new_y) <= oob_quantile
+    pb_ii_cov_regions = np.array([pb_ii_covered[new_X[:, 0] <= 0].mean(axis=0), pb_ii_covered[new_X[:, 0] > 0].mean(axis=0)])
 
 ############################################################################################################
     # TYPE III COVERAGE RESULTS
     type_iii_filename = f'euc_type_iii_N{N}_sigma{np.round(true_sigma, 1)}.pkl'
-    with open(os.path.join(os.getcwd(), 'simulations_euc', 'type_iii_data', type_iii_filename), 'rb') as f:
+    with open(os.path.join(os.getcwd(), 'simulations_euc', 'type_iii_data' + suffix, type_iii_filename), 'rb') as f:
         type_iii_sample = pickle.load(f)
 
     # Use the pre-generated data
@@ -205,12 +219,14 @@ def task(file):
         'pb_time': pb_time,
         'conf_time': conf_time,
         'pb_mse': pb_mse,
-        'conf_mse': conf_mse
+        'conf_mse': conf_mse,
+        'i_region': i_region,
+        'pb_ii_cov_regions': pb_ii_cov_regions
     }
     filename = os.path.join(results_dir, file[:-4] + '_results.npy')
     np.save(filename, results)
 
-file_list = list(filter(lambda file: file.endswith(f'block_{current_block}.pkl'), filter(lambda file: file.endswith('.pkl'), os.listdir(os.path.join(os.getcwd(), 'simulations_euc', 'data/')))))
+file_list = list(filter(lambda file: file.endswith(f'block_{current_block}.pkl'), filter(lambda file: file.endswith('.pkl'), os.listdir(data_dir))))
 total_files = len(file_list)
 
 with tqdm_joblib(tqdm(desc="Percentage of tasks completed:", total = total_files)) as progress_bar:

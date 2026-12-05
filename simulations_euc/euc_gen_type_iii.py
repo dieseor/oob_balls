@@ -4,10 +4,19 @@ import pickle
 from scipy.stats import beta
 
 np.random.seed(1000)
+
+# Set to True for the heteroscedastic model of the SM (saved in folders ending in _hetero)
+heteroscedastic = False
+suffix = '_hetero' if heteroscedastic else ''
+
 # Function to simulate regression data
 def simulate_data(sigma, X_design, betas):
     Ys = []
     sample_size = X_design.shape[0]
+
+    if heteroscedastic:
+        # Standard deviation sigma/sqrt(2.5) if x_1 <= 0 and 2*sigma/sqrt(2.5) if x_1 > 0
+        sigma = np.where(X_design[:, 0] <= 0, sigma/np.sqrt(2.5), 2*sigma/np.sqrt(2.5))
 
     # Generate the error term epsilon, which follows a normal distribution
     epsilon = np.random.normal(0, sigma, size = sample_size).reshape(sample_size, 1)
@@ -27,7 +36,7 @@ def simulate_data(sigma, X_design, betas):
 # Function to save the simulated regression data
 def save_simulated_samples(n_samples, sample_sizes, n_predictors, sigma_values, betas):
     # Create the folder for saving simulations if it doesn't exist
-    save_folder = os.path.join(os.getcwd(), 'simulations_euc', 'type_iii_data')
+    save_folder = os.path.join(os.getcwd(), 'simulations_euc', 'type_iii_data' + suffix)
     os.makedirs(save_folder, exist_ok=True)
 
     M = 1000
@@ -53,6 +62,8 @@ n_predictors = 3  # Number of predictors
 # sigma_values = [1/np.sqrt(3), np.sqrt(3)/2, np.sqrt(3)]  # Different sigma values
 sigma_values = [np.sqrt(3), np.sqrt(3)/2]
 sample_sizes = [50, 100, 200, 500]  # Different sample sizes
+if heteroscedastic:
+    sigma_values, sample_sizes = [np.sqrt(3)], [100, 500]
 
 # --- Saving the simulated regression samples ---
 n_samples = 1000  # Number of samples to simulate and save

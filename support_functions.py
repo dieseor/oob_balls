@@ -970,6 +970,57 @@ def calculate_type_iii_coverage_sphere_H2(pb_coverage_df, sample_sizes, kappa_va
 
     return pb_diccionario_iii
 
+def calculate_type_i_coverage_regions(coverage_df, sample_sizes, column, B=500, random_seed=1):
+    """
+    Calculate Type I coverage conditional on the test predictor belonging to the region A
+    or to its complement B (heteroscedasticity experiment of the SM).
+
+    The bootstrap is the one of the Type I coverage: test pairs i and training samples j are
+    resampled, and only the pairs whose test predictor belongs to the region are averaged.
+
+    Parameters:
+    -----------
+    coverage_df : DataFrame
+        Coverage results dataframe, with the columns 'train_size', column and 'i_region'
+    sample_sizes : list
+        List of sample sizes to analyze
+    column : str
+        Column with the Type I coverage indicators ('pb_i_cov' or 'i_cov')
+    B : int
+        Number of bootstrap replicates (default: 500)
+
+    Returns:
+    --------
+    dict : For each sample size, means and standard deviations (first row A, second row B)
+    """
+    if random_seed is not None:
+        np.random.seed(random_seed)
+
+    results = {}
+    for N in sample_sizes:
+        coverage_df_N = coverage_df[coverage_df['train_size'] == N]
+        M = len(coverage_df_N)
+        covered = np.stack(coverage_df_N[column].to_numpy())  # Shape: (training samples, test pairs, levels)
+        in_A = coverage_df_N['i_region'].iloc[0]  # The same test pairs for all training samples
+        regions = (in_A, ~in_A)
+
+        # Training sample m is paired with test pair m
+        diagonal = covered[np.arange(M), np.arange(M)]
+        means = np.array([diagonal[in_region].mean(axis=0) for in_region in regions])
+
+        # ONLY FOR STANDARD DEVIATIONS
+        bootstrap_estimates = []
+        for b in range(B):
+            i_indices = np.random.choice(M, size=M, replace=True)  # Test pairs
+            j_indices = np.random.choice(M, size=M, replace=True)  # Training samples
+            selected = covered[j_indices, i_indices]
+            bootstrap_estimates.append([selected[in_region[i_indices]].mean(axis=0) for in_region in regions])
+        stds = np.std(bootstrap_estimates, axis=0, ddof=1)
+
+        results[str(N)] = {'means': means, 'stds': stds}
+
+    return results
+
 def sphere_H2_type_i_analysis(pb_coverage_df):
     """Generate Type I tables"""
     sample_sizes = [50, 100, 200, 500]

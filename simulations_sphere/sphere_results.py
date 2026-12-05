@@ -21,9 +21,15 @@ import contextlib
 
 np.random.seed(1000)
 
+# Set to True for the heteroscedastic model of the SM (saved in folders ending in _hetero)
+heteroscedastic = False
+suffix = '_hetero' if heteroscedastic else ''
+
 # Parameters
 sample_sizes = [50, 100, 200, 500]  # Sample sizes
 kappa_values = [50, 200]  # Concentration parameters
+if heteroscedastic:
+    sample_sizes, kappa_values = [100, 500], [50]  # kappa50 only labels the files
 mu = np.array([1/np.sqrt(2), 1/np.sqrt(2)])  # Fixed unit vector in R^2
 
 sign_level = np.array([0.01, 0.05, 0.1])
@@ -35,13 +41,14 @@ param_grid = {
 neg_mse = make_scorer(mse, greater_is_better=False)
 
 # By-blocks execution
-n_samples=len(os.listdir(os.path.join(os.getcwd(), 'simulations_sphere/' 'data')))
+n_samples=len(os.listdir(os.path.join(os.getcwd(), 'simulations_sphere', 'data' + suffix)))
 current_block = int(sys.argv[1])
 
 base = Tree(split_type='2means', mtry=None, impurity_method='cart')
 base_forest = BaggedRegressor(estimator=base, n_estimators=200, bootstrap_fraction=1, bootstrap_replace=True, n_jobs=-1, seed=5)
 
 M = Sphere(2)
+os.makedirs(os.path.join(os.getcwd(), 'simulations_sphere', 'results' + suffix), exist_ok=True)
 
 @contextlib.contextmanager
 def tqdm_joblib(tqdm_object):
@@ -103,7 +110,12 @@ def simulate_data(m_0, kappa, mu, theta_samples):
     """
     mean_directions = m_0(theta_samples, mu)  # Compute means on S^2
     
-    samples = [vonmises_fisher(mean, kappa).rvs() for mean in mean_directions]
+    if heteroscedastic:
+        # Concentration 200 if theta < 0 and 50 if theta >= 0
+        samples = [vonmises_fisher(mean, 200 if theta < 0 else 50).rvs()
+                   for mean, theta in zip(mean_directions, np.reshape(theta_samples, -1))]
+    else:
+        samples = [vonmises_fisher(mean, kappa).rvs() for mean in mean_directions]
     
     return theta_samples, np.array(samples)
 
@@ -118,12 +130,12 @@ def tune_forest(X, y, forest = base_forest, param_grid=param_grid):
 def task(file) -> None:
     """Processes a single file for sphere data regression."""
     # Check if results file already exists
-    results_filename = os.path.join(os.getcwd(), 'simulations_sphere', 'results', f'{file[:-4]}' + '_results.npy')
+    results_filename = os.path.join(os.getcwd(), 'simulations_sphere', 'results' + suffix, f'{file[:-4]}' + '_results.npy')
     if os.path.exists(results_filename):
         print(f"Results file already exists for {file}, skipping...")
         return
     
-    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'data', file), 'rb') as f:
+    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'data' + suffix, file), 'rb') as f:
         sample = pickle.load(f)
     
     X = np.c_[sample['theta']]
@@ -145,7 +157,7 @@ def task(file) -> None:
     ###########################################################################################################
     # TYPE I COVERAGE RESULTS
     type_i_filename = f'sphere_type_i_N{N}_kappa{kappa}.pkl'
-    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'type_i_data', type_i_filename), 'rb') as f:
+    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'type_i_data' + suffix, type_i_filename), 'rb') as f:
         type_i_sample = pickle.load(f)
     
     # Randomly select rows from the dataframe
@@ -154,6 +166,8 @@ def task(file) -> None:
     # Predict the new observations
     pb_new_pred = forest.predict(thetas)
     pb_i_cov = (M.d(pb_new_pred, MetricData(M, new_ys)) <= oob_quantile)
+    # Test predictors in the region A = [-pi, 0) of the heteroscedastic model of the SM
+    i_region = thetas.reshape(-1) < 0
 
 
 ############################################################################################################            
@@ -164,11 +178,14 @@ def task(file) -> None:
     new_thetas, new_ys = simulate_data(m_0 = m_0, kappa = kappa, theta_samples = theta_samples, mu=mu)
     pb_new_pred = forest.predict(new_thetas.reshape(-1, 1))
     pb_ii_cov = np.sum(M.d(MetricData(M, new_ys), pb_new_pred) <= np.tile(oob_quantile, (MC, 1)), axis = 0) / MC
+    # Type II coverage in the regions A = [-pi, 0) and B = [0, pi)
+    ii_covered = M.d(MetricData(M, new_ys), pb_new_pred) <= np.tile(oob_quantile, (MC, 1))
+    ii_cov_regions = np.array([ii_covered[new_thetas.reshape(-1) < 0].mean(axis=0), ii_covered[new_thetas.reshape(-1) >= 0].mean(axis=0)])
     
 ############################################################################################################
     # TYPE III COVERAGE RESULTS
     type_iii_filename = f'sphere_type_iii_N{N}_kappa{kappa}.pkl'
-    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'type_iii_data', type_iii_filename), 'rb') as f:
+    with open(os.path.join(os.getcwd(), 'simulations_sphere', 'type_iii_data' + suffix, type_iii_filename), 'rb') as f:
         type_iii_sample = pickle.load(f)
 
     # Use the pre-generated data
@@ -196,14 +213,16 @@ def task(file) -> None:
         'iii_cov': pb_iii_cov,
         'iv_cov': pb_iv_cov,
         'OOB_quantile': oob_quantile,
+        'i_region': i_region,
+        'ii_cov_regions': ii_cov_regions,
         }
 
-    results_filename = os.path.join(os.getcwd(), 'simulations_sphere', 'results', f'{file[:-4]}' + '_results.npy')
+    results_filename = os.path.join(os.getcwd(), 'simulations_sphere', 'results' + suffix, f'{file[:-4]}' + '_results.npy')
     np.save(results_filename, results)
 
 file_list = list(filter(
                 lambda file: file.endswith(f'block_{current_block}.pkl'), 
-                filter(lambda file: file.endswith('.pkl'), os.listdir(os.path.join(os.getcwd(), 'simulations_sphere', 'data/')))
+                filter(lambda file: file.endswith('.pkl'), os.listdir(os.path.join(os.getcwd(), 'simulations_sphere', 'data' + suffix)))
                     )
                 )  
 total_files = len(file_list)

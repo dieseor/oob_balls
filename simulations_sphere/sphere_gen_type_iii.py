@@ -5,6 +5,10 @@ from scipy.stats import vonmises_line, vonmises_fisher
 
 np.random.seed(1000)
 
+# Set to True for the heteroscedastic model of the SM (saved in folders ending in _hetero)
+heteroscedastic = False
+suffix = '_hetero' if heteroscedastic else ''
+
 # Function defining the regression mean m_0(theta) on S^2
 def m_0(theta, mu):
     """
@@ -49,7 +53,12 @@ def simulate_data(kappa, mu, theta_samples):
     """
     mean_directions = m_0(theta_samples, mu)  # Compute means on S^2
     
-    samples = [vonmises_fisher(mean, kappa).rvs() for mean in mean_directions]
+    if heteroscedastic:
+        # Concentration 200 if theta < 0 and 50 if theta >= 0
+        samples = [vonmises_fisher(mean, 200 if theta < 0 else 50).rvs()
+                   for mean, theta in zip(mean_directions, np.reshape(theta_samples, -1))]
+    else:
+        samples = [vonmises_fisher(mean, kappa).rvs() for mean in mean_directions]
     
     return theta_samples, np.array(samples)
 
@@ -59,10 +68,12 @@ M = 1000
 sample_sizes = [50, 100, 200, 500]  # Sample sizes
 
 kappa_values = [50, 200]  # Concentration parameters
+if heteroscedastic:
+    sample_sizes, kappa_values = [100, 500], [50]  # kappa50 only labels the files
 mu = np.array([1/np.sqrt(2), 1/np.sqrt(2)])  # Fixed unit vector in R^2
 
 # Create directory for saving samples
-save_folder = os.path.join(os.getcwd(), 'simulations_sphere', 'type_iii_data')
+save_folder = os.path.join(os.getcwd(), 'simulations_sphere', 'type_iii_data' + suffix)
 os.makedirs(save_folder, exist_ok=True)
 
 for sample_size in sample_sizes:
